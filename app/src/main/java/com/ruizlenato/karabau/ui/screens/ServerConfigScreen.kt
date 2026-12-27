@@ -52,6 +52,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -97,7 +99,7 @@ fun ServerConfigScreen(
                         Text(
                             text = stringResource(R.string.add_server_title),
                             style = MaterialTheme.typography.headlineMedium,
-                            
+                            modifier = Modifier.semantics { heading() }
                         )
                         Text(
                             text = stringResource(R.string.add_server_subtitle),

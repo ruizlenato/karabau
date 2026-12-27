@@ -78,9 +78,11 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onServerAddressChange(address: String) {
         _uiState.update { it.copy(serverAddress = address) }
-        viewModelScope.launch {
-            settingsDataStore.setServerAddress(address)
-        }
+    }
+
+    suspend fun saveServerAddress(address: String) {
+        _uiState.update { it.copy(serverAddress = address) }
+        settingsDataStore.setServerAddress(address)
     }
 
     fun dismissError() {

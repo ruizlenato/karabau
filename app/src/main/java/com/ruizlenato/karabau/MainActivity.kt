@@ -209,7 +209,7 @@ fun KarabauApp(
                             },
                             onContinue = { address ->
                                 coroutineScope.launch {
-                                    authViewModel.onServerAddressChange(address)
+                                    authViewModel.saveServerAddress(address)
                                     navController.navigate(Screen.Login.route) {
                                         popUpTo(Screen.ServerConfig.route) { inclusive = false }
                                     }
