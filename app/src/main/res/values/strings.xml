@@ -133,6 +133,7 @@
     <string name="custom_header_name">Header Name</string>
     <string name="custom_header_value">Header Value</string>
     <string name="add_header">Add Header</string>
+    <string name="list_label">List</string>
     <string name="list_optional">List (optional)</string>
     <string name="no_list">No list</string>
     <string name="selected_list_unavailable">Selected list unavailable</string>

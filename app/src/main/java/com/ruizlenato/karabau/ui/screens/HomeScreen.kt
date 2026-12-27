@@ -489,9 +489,10 @@ fun HomeScreen(
 
     addingBookmark?.let { bookmark ->
         val options = when {
+            homeUiState.lists.isNotEmpty() -> ListOptions.Ready(homeUiState.lists)
             homeUiState.isListsLoading || homeUiState.isListsRefreshing -> ListOptions.Loading
             homeUiState.listsErrorMessage != null -> ListOptions.Failed(homeUiState.listsErrorMessage!!)
-            else -> ListOptions.Ready(homeUiState.lists)
+            else -> ListOptions.Ready(emptyList())
         }
         val successMessage = stringResource(R.string.bookmark_added_to_list)
         AlertDialog(
@@ -499,7 +500,17 @@ fun HomeScreen(
             title = { Text(stringResource(R.string.choose_list)) },
             text = {
                 Column {
-                    BookmarkListPicker(options, targetListId, { targetListId = it }, homeViewModel::refreshLists, enabled = !isAddingToList)
+                    BookmarkListPicker(
+                        options = options,
+                        selectedListId = targetListId,
+                        onSelect = {
+                            targetListId = it
+                            addToListError = null
+                        },
+                        onRetry = homeViewModel::refreshLists,
+                        enabled = !isAddingToList,
+                        optional = false
+                    )
                     addToListError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },

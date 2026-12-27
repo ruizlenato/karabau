@@ -47,6 +47,15 @@ internal fun createdBookmarkId(raw: String): String? = runCatching {
         .get("id").asString.takeIf { it.isNotBlank() }
 }.getOrNull()
 
+internal fun parseTrpcErrorMessage(raw: String): String? = runCatching {
+    val root = JsonParser.parseString(raw).asJsonObject
+    val error = root.getAsJsonObject("error")
+    val messageElement = error?.getAsJsonObject("json")?.get("message")
+        ?: error?.get("message")
+        ?: root.get("message")
+    messageElement?.takeIf { !it.isJsonNull }?.asString?.trim()?.takeIf { it.isNotBlank() }
+}.getOrNull()
+
 class KarabauRepository {
 
     private val _settingsFlow = MutableStateFlow<Settings?>(null)
@@ -255,7 +264,10 @@ class KarabauRepository {
                 val errorBody = response.errorBody()?.string().orEmpty()
                 return@safeApiCall ApiResult.Error("FAILED", errorBody.ifBlank { "Failed to create bookmark" })
             }
-            if (listId == null) return@safeApiCall ApiResult.Success(Unit)
+            if (listId == null) {
+                response.body()?.close()
+                return@safeApiCall ApiResult.Success(Unit)
+            }
 
             val bookmarkId = createdBookmarkId(response.body()?.string().orEmpty())
             if (bookmarkId == null) {
@@ -277,8 +289,14 @@ class KarabauRepository {
                 auth = settings.authHeader(),
                 request = TrpcInput(mapOf("listId" to listId, "bookmarkId" to bookmarkId))
             )
-            if (response.isSuccessful) ApiResult.Success(Unit)
-            else ApiResult.Error("FAILED", "Failed to add bookmark to list (${response.code()})")
+            if (response.isSuccessful) {
+                response.body()?.close()
+                ApiResult.Success(Unit)
+            } else {
+                val errorBody = response.errorBody()?.string().orEmpty().trim()
+                val message = parseTrpcErrorMessage(errorBody) ?: "Failed to add bookmark to list (${response.code()})"
+                ApiResult.Error("FAILED", message)
+            }
         }
     }
 

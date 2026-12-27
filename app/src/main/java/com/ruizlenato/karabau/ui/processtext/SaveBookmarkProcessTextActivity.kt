@@ -358,6 +358,8 @@ private fun ProcessTextBookmarkDialog(
                         enabled = !isSaving
                     )
 
+                    Spacer(modifier = Modifier.height(12.dp))
+
                     Text(
                         text = stringResource(R.string.tags_label),
                         style = MaterialTheme.typography.titleSmall,

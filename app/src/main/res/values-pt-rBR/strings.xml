@@ -133,4 +133,15 @@
     <string name="custom_header_name">Nome do header</string>
     <string name="custom_header_value">Valor do header</string>
     <string name="add_header">Adicionar header</string>
+    <string name="list_label">Lista</string>
+    <string name="list_optional">Lista (opcional)</string>
+    <string name="no_list">Nenhuma lista</string>
+    <string name="selected_list_unavailable">Lista selecionada indisponível</string>
+    <string name="clear_list_selection">Salvar sem lista</string>
+    <string name="loading_lists">Carregando listas…</string>
+    <string name="retry_loading_lists">Não foi possível carregar as listas. Toque para tentar novamente</string>
+    <string name="no_editable_lists">Nenhuma lista manual editável disponível</string>
+    <string name="add_to_list">Adicionar à lista</string>
+    <string name="choose_list">Escolher lista</string>
+    <string name="bookmark_added_to_list">Bookmark adicionado à lista</string>
 </resources>
