@@ -1,0 +1,5 @@
+Version 1.5.1
+
+- Added list creation from the Lists tab, with emoji icon picker, optional description, and parent list selection
+- Added the ability to add bookmarks to existing manual lists when creating or sharing a link, and from the bookmark detail sheet
+- Fixed the Add Server screen saving the server address on every keystroke instead of only when tapping Continue
