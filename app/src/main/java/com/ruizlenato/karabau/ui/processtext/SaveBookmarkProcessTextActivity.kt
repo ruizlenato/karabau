@@ -56,7 +56,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,17 +67,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ruizlenato.karabau.R
 import com.ruizlenato.karabau.MainActivity
 import com.ruizlenato.karabau.data.local.SettingsDataStore
 import com.ruizlenato.karabau.data.model.isLoggedIn
+import com.ruizlenato.karabau.data.model.canAcceptBookmarks
 import com.ruizlenato.karabau.data.remote.ApiResult
 import com.ruizlenato.karabau.ui.theme.KarabauTheme
+import com.ruizlenato.karabau.ui.screens.BookmarkListPicker
 import com.ruizlenato.karabau.ui.viewmodel.CreateBookmarkViewModel
+import com.ruizlenato.karabau.ui.viewmodel.ListOptions
+import com.ruizlenato.karabau.ui.viewmodel.BookmarkSaveState
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import java.net.URI
 
 class SaveBookmarkProcessTextActivity : ComponentActivity() {
@@ -165,12 +166,14 @@ private fun ProcessTextBookmarkDialog(
     val context = LocalContext.current
     val createBookmarkViewModel: CreateBookmarkViewModel = viewModel()
     val tags by createBookmarkViewModel.tags.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
+    val listOptions by createBookmarkViewModel.listOptions.collectAsStateWithLifecycle()
+    var selectedListId by rememberSaveable { mutableStateOf<String?>(null) }
+    val saveState by createBookmarkViewModel.saveState.collectAsStateWithLifecycle()
+    val isSaving = saveState is BookmarkSaveState.Saving
 
     var url by rememberSaveable(selectedText) { mutableStateOf(selectedText) }
     var title by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
-    var isSaving by remember { mutableStateOf(false) }
     var saveError by rememberSaveable { mutableStateOf<String?>(null) }
     var touched by rememberSaveable { mutableStateOf(false) }
     var panelVisible by remember { mutableStateOf(false) }
@@ -188,7 +191,25 @@ private fun ProcessTextBookmarkDialog(
         !isValidHttpUrlFromProcessText(url) -> stringResource(R.string.process_text_url_invalid)
         else -> null
     }
-    val canSave = !isSaving && urlError == null && url.isNotBlank()
+    val canSave = !isSaving && urlError == null && url.isNotBlank() &&
+        (selectedListId == null || (listOptions as? ListOptions.Ready)?.lists?.any { it.id == selectedListId && it.canAcceptBookmarks() } == true)
+
+    LaunchedEffect(saveState) {
+        val result = (saveState as? BookmarkSaveState.Finished)?.result ?: return@LaunchedEffect
+        createBookmarkViewModel.clearSaveResult()
+        when (result) {
+            is ApiResult.Success -> {
+                Toast.makeText(context, context.getString(R.string.saved), Toast.LENGTH_SHORT).show()
+                onClose()
+            }
+            is ApiResult.Error -> if (result.code == "BOOKMARK_SAVED_LIST_FAILED") {
+                Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                onClose()
+            } else saveError = result.message
+            is ApiResult.NetworkError -> saveError = result.message
+        }
+    }
+
 
     LaunchedEffect(selectedText) {
         if (!isValidHttpUrlFromProcessText(selectedText)) {
@@ -200,6 +221,7 @@ private fun ProcessTextBookmarkDialog(
     LaunchedEffect(Unit) {
         panelVisible = true
         createBookmarkViewModel.loadTags()
+        createBookmarkViewModel.loadLists()
     }
 
     val filteredTags = remember(tags, tagSearchQuery) {
@@ -225,7 +247,7 @@ private fun ProcessTextBookmarkDialog(
         newTagInput = ""
     }
 
-    BackHandler(onBack = onClose)
+    BackHandler { if (!isSaving) onClose() }
 
     Box(
         modifier = Modifier
@@ -233,7 +255,7 @@ private fun ProcessTextBookmarkDialog(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onClose
+                onClick = { if (!isSaving) onClose() }
             )
             .systemBarsPadding()
             .imePadding(),
@@ -328,6 +350,16 @@ private fun ProcessTextBookmarkDialog(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
+                    BookmarkListPicker(
+                        options = listOptions,
+                        selectedListId = selectedListId,
+                        onSelect = { selectedListId = it },
+                        onRetry = createBookmarkViewModel::loadLists,
+                        enabled = !isSaving
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
                     Text(
                         text = stringResource(R.string.tags_label),
                         style = MaterialTheme.typography.titleSmall,
@@ -394,19 +426,8 @@ private fun ProcessTextBookmarkDialog(
                             if (!touched) touched = true
                             if (url.isBlank() || !isValidHttpUrlFromProcessText(url)) return@Button
 
-                            scope.launch {
-                                isSaving = true
-                                saveError = null
-                                when (val result = createBookmarkViewModel.submitBookmark(url, title, note, selectedTags.toList())) {
-                                    is ApiResult.Success -> {
-                                        Toast.makeText(context, context.getString(R.string.saved), Toast.LENGTH_SHORT).show()
-                                        onClose()
-                                    }
-                                    is ApiResult.Error -> saveError = result.message
-                                    is ApiResult.NetworkError -> saveError = result.message
-                                }
-                                isSaving = false
-                            }
+                            saveError = null
+                            createBookmarkViewModel.submitBookmark(url, title, note, selectedTags.toList(), selectedListId)
                         },
                         shape = RoundedCornerShape(28.dp),
                         colors = ButtonDefaults.buttonColors(

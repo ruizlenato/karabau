@@ -1,5 +1,7 @@
 package com.ruizlenato.karabau.ui.screens
 
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.EnterExitState
@@ -52,20 +54,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ruizlenato.karabau.data.remote.ApiResult
+import com.ruizlenato.karabau.data.model.canAcceptBookmarks
 import com.ruizlenato.karabau.ui.viewmodel.CreateBookmarkViewModel
-import kotlinx.coroutines.launch
+import com.ruizlenato.karabau.ui.viewmodel.ListOptions
+import com.ruizlenato.karabau.ui.viewmodel.BookmarkSaveState
 import java.net.URI
 
 private const val SHARED_ELEMENT_KEY = "create_bookmark_container"
@@ -85,18 +89,37 @@ fun CreateBookmarkScreen(
     var note by rememberSaveable { mutableStateOf("") }
     var urlTouched by rememberSaveable { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
-    var isSaving by remember { mutableStateOf(false) }
     var newTagInput by rememberSaveable { mutableStateOf("") }
     var isCreateTagDialogOpen by rememberSaveable { mutableStateOf(false) }
 
-    val coroutineScope = rememberCoroutineScope()
     val createBookmarkViewModel: CreateBookmarkViewModel = viewModel()
+    val saveState by createBookmarkViewModel.saveState.collectAsStateWithLifecycle()
+    val isSaving = saveState is BookmarkSaveState.Saving
     val tags by createBookmarkViewModel.tags.collectAsStateWithLifecycle()
+    val listOptions by createBookmarkViewModel.listOptions.collectAsStateWithLifecycle()
+    var selectedListId by rememberSaveable { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
     var selectedTags by rememberSaveable { mutableStateOf(setOf<String>()) }
     var tagsExpanded by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         createBookmarkViewModel.loadTags()
+        createBookmarkViewModel.loadLists()
+    }
+
+    BackHandler(enabled = isSaving) { }
+
+    LaunchedEffect(saveState) {
+        val result = (saveState as? BookmarkSaveState.Finished)?.result ?: return@LaunchedEffect
+        createBookmarkViewModel.clearSaveResult()
+        when (result) {
+            is ApiResult.Success -> onSaved()
+            is ApiResult.Error -> if (result.code == "BOOKMARK_SAVED_LIST_FAILED") {
+                Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                onSaved()
+            } else saveError = result.message
+            is ApiResult.NetworkError -> saveError = result.message
+        }
     }
 
     val urlError = when {
@@ -192,7 +215,7 @@ fun CreateBookmarkScreen(
                         TopAppBar(
                             title = { Text("New Bookmark") },
                             navigationIcon = {
-                                IconButton(onClick = onBack) {
+                                IconButton(onClick = onBack, enabled = !isSaving) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                         contentDescription = "Back"
@@ -204,24 +227,16 @@ fun CreateBookmarkScreen(
                                     onClick = {
                                         urlTouched = true
                                         if (urlError != null || isSaving) return@TextButton
-                                        coroutineScope.launch {
-                                            isSaving = true
-                                            saveError = null
-                                            val result = createBookmarkViewModel.submitBookmark(
-                                                url = url,
-                                                title = title,
-                                                note = note,
-                                                tags = selectedTags.toList()
-                                            )
-                                            when (result) {
-                                                is ApiResult.Success -> onSaved()
-                                                is ApiResult.Error -> saveError = result.message
-                                                is ApiResult.NetworkError -> saveError = result.message
-                                            }
-                                            isSaving = false
-                                        }
+                                        saveError = null
+                                        createBookmarkViewModel.submitBookmark(
+                                            url = url,
+                                            title = title,
+                                            note = note,
+                                            tags = selectedTags.toList(),
+                                            listId = selectedListId
+                                        )
                                     },
-                                    enabled = !isSaving && url.isNotBlank()
+                                    enabled = !isSaving && url.isNotBlank() && (selectedListId == null || (listOptions as? ListOptions.Ready)?.lists?.any { it.id == selectedListId && it.canAcceptBookmarks() } == true)
                                 ) {
                                     Text(if (isSaving) "Saving..." else "Save")
                                 }
@@ -278,6 +293,14 @@ fun CreateBookmarkScreen(
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             minLines = 4,
                             maxLines = 8
+                        )
+
+                        BookmarkListPicker(
+                            options = listOptions,
+                            selectedListId = selectedListId,
+                            onSelect = { selectedListId = it },
+                            onRetry = createBookmarkViewModel::loadLists,
+                            enabled = !isSaving
                         )
 
                         Text(

@@ -1,5 +1,6 @@
 package com.ruizlenato.karabau.data.remote
 
+import com.google.gson.JsonParser
 import com.ruizlenato.karabau.data.model.ExchangeKeyRequest
 import com.ruizlenato.karabau.data.model.ExchangeKeyResponse
 import com.ruizlenato.karabau.data.model.BookmarkItem
@@ -39,6 +40,21 @@ sealed class ApiResult<out T> {
     data class Error(val code: String, val message: String) : ApiResult<Nothing>()
     data class NetworkError(val message: String) : ApiResult<Nothing>()
 }
+
+internal fun createdBookmarkId(raw: String): String? = runCatching {
+    JsonParser.parseString(raw).asJsonObject
+        .getAsJsonObject("result").getAsJsonObject("data").getAsJsonObject("json")
+        .get("id").asString.takeIf { it.isNotBlank() }
+}.getOrNull()
+
+internal fun parseTrpcErrorMessage(raw: String): String? = runCatching {
+    val root = JsonParser.parseString(raw).asJsonObject
+    val error = root.getAsJsonObject("error")
+    val messageElement = error?.getAsJsonObject("json")?.get("message")
+        ?: error?.get("message")
+        ?: root.get("message")
+    messageElement?.takeIf { !it.isJsonNull }?.asString?.trim()?.takeIf { it.isNotBlank() }
+}.getOrNull()
 
 class KarabauRepository {
 
@@ -225,7 +241,8 @@ class KarabauRepository {
         url: String,
         title: String? = null,
         note: String? = null,
-        tags: List<String> = emptyList()
+        tags: List<String> = emptyList(),
+        listId: String? = null
     ): ApiResult<Unit> {
         val settings = currentSettings ?: return ApiResult.Error("NOT_CONFIGURED", "Repository not configured")
         if (!settings.isLoggedIn()) return ApiResult.Error("NOT_LOGGED_IN", "Not logged in")
@@ -243,11 +260,42 @@ class KarabauRepository {
                 )
             )
 
+            if (!response.isSuccessful) {
+                val errorBody = response.errorBody()?.string().orEmpty()
+                return@safeApiCall ApiResult.Error("FAILED", errorBody.ifBlank { "Failed to create bookmark" })
+            }
+            if (listId == null) {
+                response.body()?.close()
+                return@safeApiCall ApiResult.Success(Unit)
+            }
+
+            val bookmarkId = createdBookmarkId(response.body()?.string().orEmpty())
+            if (bookmarkId == null) {
+                return@safeApiCall ApiResult.Error("BOOKMARK_SAVED_LIST_FAILED", "Bookmark saved, but it could not be added to the list. Add it from the bookmark viewer.")
+            }
+            when (val result = addBookmarkToList(listId, bookmarkId)) {
+                is ApiResult.Success -> result
+                is ApiResult.Error -> ApiResult.Error("BOOKMARK_SAVED_LIST_FAILED", "Bookmark saved, but it could not be added to the list: ${result.message}")
+                is ApiResult.NetworkError -> ApiResult.Error("BOOKMARK_SAVED_LIST_FAILED", "Bookmark saved, but it could not be added to the list: ${result.message}")
+            }
+        }
+    }
+
+    suspend fun addBookmarkToList(listId: String, bookmarkId: String): ApiResult<Unit> {
+        val settings = currentSettings ?: return ApiResult.Error("NOT_CONFIGURED", "Repository not configured")
+        if (!settings.isLoggedIn()) return ApiResult.Error("NOT_LOGGED_IN", "Not logged in")
+        return safeApiCall {
+            val response = apiService.addToList(
+                auth = settings.authHeader(),
+                request = TrpcInput(mapOf("listId" to listId, "bookmarkId" to bookmarkId))
+            )
             if (response.isSuccessful) {
+                response.body()?.close()
                 ApiResult.Success(Unit)
             } else {
-                val errorBody = response.errorBody()?.string().orEmpty()
-                ApiResult.Error("FAILED", errorBody.ifBlank { "Failed to create bookmark" })
+                val errorBody = response.errorBody()?.string().orEmpty().trim()
+                val message = parseTrpcErrorMessage(errorBody) ?: "Failed to add bookmark to list (${response.code()})"
+                ApiResult.Error("FAILED", message)
             }
         }
     }

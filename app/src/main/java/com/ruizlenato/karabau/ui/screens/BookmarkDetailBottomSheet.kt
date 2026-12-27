@@ -3,6 +3,7 @@ package com.ruizlenato.karabau.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.StarOutline
@@ -43,6 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.ruizlenato.karabau.R
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,6 +66,7 @@ fun BookmarkDetailBottomSheet(
     onDismiss: () -> Unit,
     onOpenLink: (String) -> Unit,
     onShare: (BookmarkItem) -> Unit,
+    onAddToList: (BookmarkItem) -> Unit,
     onDelete: (BookmarkItem) -> Unit,
     onToggleFavourite: (BookmarkItem) -> Unit,
     onToggleArchived: (BookmarkItem) -> Unit
@@ -197,6 +202,7 @@ fun BookmarkDetailBottomSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(top = 20.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
@@ -223,6 +229,13 @@ fun BookmarkDetailBottomSheet(
                     label = "Share",
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     onClick = { onShare(bookmark) }
+                )
+
+                BottomSheetActionItem(
+                    icon = Icons.AutoMirrored.Outlined.PlaylistAdd,
+                    label = stringResource(R.string.add_to_list),
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    onClick = { onAddToList(bookmark) }
                 )
 
                 BottomSheetActionItem(
@@ -299,7 +312,7 @@ private fun BottomSheetActionItem(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 12.dp, horizontal = 16.dp),
+            .padding(vertical = 12.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {

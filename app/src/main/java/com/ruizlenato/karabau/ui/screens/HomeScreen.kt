@@ -1,6 +1,7 @@
 package com.ruizlenato.karabau.ui.screens
 
 import android.content.Intent
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.BoundsTransform
@@ -36,6 +37,8 @@ import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LocalOffer
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FloatingActionButton
@@ -73,6 +76,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ruizlenato.karabau.data.model.BookmarkItem
 import com.ruizlenato.karabau.data.local.SettingsDataStore
 import com.ruizlenato.karabau.data.model.Settings
+import com.ruizlenato.karabau.data.model.canAcceptBookmarks
+import com.ruizlenato.karabau.data.remote.ApiResult
+import com.ruizlenato.karabau.ui.viewmodel.ListOptions
 import com.ruizlenato.karabau.ui.viewmodel.HomeViewModel
 import com.ruizlenato.karabau.R
 import coil.imageLoader
@@ -120,6 +126,10 @@ fun HomeScreen(
     val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
     val displayedBookmarks by homeViewModel.displayedBookmarks.collectAsStateWithLifecycle()
     var selectedBookmark by remember { mutableStateOf<BookmarkItem?>(null) }
+    var addingBookmark by remember { mutableStateOf<BookmarkItem?>(null) }
+    var targetListId by remember { mutableStateOf<String?>(null) }
+    var addToListError by remember { mutableStateOf<String?>(null) }
+    var isAddingToList by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val settingsDataStore = remember(context) { SettingsDataStore(context.applicationContext) }
     val currentSettings by settingsDataStore.settingsFlow.collectAsStateWithLifecycle(initialValue = Settings())
@@ -157,6 +167,7 @@ fun HomeScreen(
                 if (created) {
                     handle["bookmark_created"] = false
                     homeViewModel.refreshSavedItems()
+                    homeViewModel.refreshListBookmarks()
                 }
             }
         }
@@ -442,6 +453,12 @@ fun HomeScreen(
                 }
                 context.startActivity(Intent.createChooser(shareIntent, null))
             },
+            onAddToList = { item ->
+                addingBookmark = item
+                targetListId = null
+                addToListError = null
+                homeViewModel.refreshLists()
+            },
             onDelete = { item ->
                 dismissSelectedBookmark()
                 homeViewModel.deleteBookmarkWithUndo(item)
@@ -467,6 +484,55 @@ fun HomeScreen(
                     updateSelectedBookmark(updated)
                 }
             }
+        )
+    }
+
+    addingBookmark?.let { bookmark ->
+        val options = when {
+            homeUiState.lists.isNotEmpty() -> ListOptions.Ready(homeUiState.lists)
+            homeUiState.isListsLoading || homeUiState.isListsRefreshing -> ListOptions.Loading
+            homeUiState.listsErrorMessage != null -> ListOptions.Failed(homeUiState.listsErrorMessage!!)
+            else -> ListOptions.Ready(emptyList())
+        }
+        val successMessage = stringResource(R.string.bookmark_added_to_list)
+        AlertDialog(
+            onDismissRequest = { if (!isAddingToList) addingBookmark = null },
+            title = { Text(stringResource(R.string.choose_list)) },
+            text = {
+                Column {
+                    BookmarkListPicker(
+                        options = options,
+                        selectedListId = targetListId,
+                        onSelect = {
+                            targetListId = it
+                            addToListError = null
+                        },
+                        onRetry = homeViewModel::refreshLists,
+                        enabled = !isAddingToList,
+                        optional = false
+                    )
+                    addToListError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = targetListId != null && options is ListOptions.Ready && options.lists.any { it.id == targetListId && it.canAcceptBookmarks() } && !isAddingToList, onClick = {
+                    val listId = targetListId ?: return@TextButton
+                    snackBarScope.launch {
+                        isAddingToList = true
+                        addToListError = null
+                        when (val result = homeViewModel.addBookmarkToList(listId, bookmark.id)) {
+                            is ApiResult.Success -> {
+                                addingBookmark = null
+                                Toast.makeText(context, successMessage, Toast.LENGTH_SHORT).show()
+                            }
+                            is ApiResult.Error -> addToListError = result.message
+                            is ApiResult.NetworkError -> addToListError = result.message
+                        }
+                        isAddingToList = false
+                    }
+                }) { Text(stringResource(R.string.add)) }
+            },
+            dismissButton = { TextButton(onClick = { addingBookmark = null }, enabled = !isAddingToList) { Text(stringResource(R.string.cancel)) } }
         )
     }
 }

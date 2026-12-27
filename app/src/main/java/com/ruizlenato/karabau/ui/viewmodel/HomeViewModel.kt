@@ -364,6 +364,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         loadListsInternal(isRefresh = true)
     }
 
+    suspend fun addBookmarkToList(listId: String, bookmarkId: String): ApiResult<Unit> {
+        repository.configure(settingsDataStore.settingsFlow.first())
+        val result = repository.addBookmarkToList(listId, bookmarkId)
+        if (result is ApiResult.Success && _uiState.value.selectedList?.id == listId) {
+            refreshListBookmarks()
+        }
+        return result
+    }
+
     private fun loadListsInternal(isRefresh: Boolean) {
         viewModelScope.launch {
             val hasExistingLists = _uiState.value.lists.isNotEmpty()

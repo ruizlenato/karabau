@@ -43,6 +43,12 @@ interface KarabauApiService {
         @Body request: TrpcInput<CreateBookmarkRequest>
     ): Response<ResponseBody>
 
+    @POST("api/trpc/lists.addToList")
+    suspend fun addToList(
+        @Header("Authorization") auth: String,
+        @Body request: TrpcInput<Map<String, String>>
+    ): Response<ResponseBody>
+
     @POST("api/trpc/bookmarks.updateBookmark")
     suspend fun updateBookmark(
         @Header("Authorization") auth: String,
