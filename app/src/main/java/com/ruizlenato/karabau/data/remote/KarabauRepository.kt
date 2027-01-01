@@ -763,7 +763,10 @@ class KarabauRepository {
 
             items += BookmarkItem(
                 id = obj.optString("id"),
-                title = if (obj.isNull("title")) null else obj.optString("title"),
+                title = bookmarkTitle(
+                    if (obj.isNull("title")) null else obj.optString("title"),
+                    content?.optStringOrNull("title")
+                ),
                 text = content?.optStringOrNull("text"),
                 tags = tags,
                 imageUrl = imageUrl,
